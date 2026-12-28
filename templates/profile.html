@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+
+{% macro rupees(amount) %}₹{{ "{:,.2f}".format(amount) }}{% endmacro %}
+
+{% block title %}Profile — Spendly{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/profile.css') }}">
+{% endblock %}
+
+{% block content %}
+
+<div class="profile">
+
+    <section class="profile-card profile-header">
+        <div class="profile-avatar" aria-hidden="true">{{ g.user.name[:1]|upper }}</div>
+        <div class="profile-identity">
+            <h1 class="profile-name">{{ g.user.name }}</h1>
+            <p class="profile-email">{{ g.user.email }}</p>
+            {% if member_since %}
+            <p class="profile-since">Member since {{ member_since }}</p>
+            {% endif %}
+        </div>
+    </section>
+
+    <p class="profile-notice">Sample data: your own expenses will appear here soon.</p>
+
+    <section>
+        <h2 class="profile-heading">Summary</h2>
+        <dl class="summary-grid">
+            <div class="profile-card">
+                <dt>Total spent</dt>
+                <dd>{{ rupees(sample.total) }}</dd>
+            </div>
+            <div class="profile-card">
+                <dt>Expenses</dt>
+                <dd>{{ sample.expense_count }}</dd>
+            </div>
+            <div class="profile-card">
+                <dt>Top category</dt>
+                <dd>{{ sample.categories[0].name }}</dd>
+            </div>
+        </dl>
+    </section>
+
+    <section>
+        <h2 class="profile-heading">Spending by category</h2>
+        <ul class="profile-card category-list">
+            {% for category in sample.categories %}
+            {% set share = (category.amount / sample.total * 100)|round|int %}
+            <li class="category-row">
+                <span class="category-name">{{ category.name }}</span>
+                <div class="category-track" aria-hidden="true">
+                    <div class="category-bar" style="width: {{ share }}%"></div>
+                </div>
+                <span class="category-amount">{{ rupees(category.amount) }}</span>
+                <span class="category-share">{{ share }}%</span>
+            </li>
+            {% endfor %}
+        </ul>
+    </section>
+
+    <section>
+        <h2 class="profile-heading" id="recent-heading">Recent expenses</h2>
+        <div class="profile-card expense-table-wrap">
+            <table class="expense-table" aria-labelledby="recent-heading">
+                <thead>
+                    <tr>
+                        <th scope="col">Date</th>
+                        <th scope="col">Description</th>
+                        <th scope="col">Category</th>
+                        <th scope="col" class="expense-amount">Amount</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for expense in sample.recent %}
+                    <tr>
+                        <td>{{ expense.date.strftime("%d %b %Y") }}</td>
+                        <td>{{ expense.description }}</td>
+                        <td>{{ expense.category }}</td>
+                        <td class="expense-amount">{{ rupees(expense.amount) }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+</div>
+
+{% endblock %}

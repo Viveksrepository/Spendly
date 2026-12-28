@@ -29,7 +29,7 @@ def assert_signed_in(client, name):
     """Check the navbar on the landing page, which has no sign-in form."""
     page = client.get("/").text
     assert f'<span class="nav-user">{name}</span>' in page
-    # Phones hide every navbar link without the nav-cta class.
+    # Phones hide navbar links, except those with the nav-cta or nav-profile class.
     assert '<a href="/logout" class="nav-cta">Sign out</a>' in page
     assert "Get started" not in page
 

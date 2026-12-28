@@ -92,10 +92,10 @@ def authenticate_user(email, password):
 
 
 def get_user_by_id(user_id):
-    """Return the user's id, name and email, or None if there is no such user."""
+    """Return the user's id, name, email and created_at, or None if not found."""
     with closing(get_db()) as conn:
         return conn.execute(
-            "SELECT id, name, email FROM users WHERE id = ?", (user_id,)
+            "SELECT id, name, email, created_at FROM users WHERE id = ?", (user_id,)
         ).fetchone()
 
 

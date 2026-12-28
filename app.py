@@ -1,13 +1,16 @@
 import os
 import re
 import secrets
-from datetime import date
+from datetime import date, datetime
 
 from flask import Flask, g, redirect, render_template, request, session, url_for
 
 from database.db import (
     authenticate_user,
     create_user,
+    get_category_totals,
+    get_expense_summary,
+    get_recent_expenses,
     get_user_by_id,
     init_db,
     seed_db,
@@ -16,62 +19,6 @@ from database.db import (
 # something@domain.tld, with no whitespace and no empty domain parts
 EMAIL_PATTERN = re.compile(r"[^@\s]+@[^@\s.]+(\.[^@\s.]+)+")
 MIN_PASSWORD_LENGTH = 8
-
-# TEMPORARY: sample details and figures (in ₹) for the profile page.
-# Delete this once the page shows the user's real details and expenses.
-SAMPLE_PROFILE = {
-    "user": {
-        "name": "Nitish Sharma",
-        "email": "nitish@example.com",
-        "initials": "NS",
-        "member_since": "January 2026",
-    },
-    "total": 6128.00,
-    "expense_count": 8,
-    # Largest first: the page shows the first one as the top category.
-    "categories": [
-        {"name": "Shopping", "amount": 1899.00},
-        {"name": "Bills", "amount": 1450.00},
-        {"name": "Food", "amount": 1230.00},
-        {"name": "Health", "amount": 620.00},
-        {"name": "Entertainment", "amount": 499.00},
-        {"name": "Other", "amount": 250.00},
-        {"name": "Transport", "amount": 180.00},
-    ],
-    # The newest five, newest first
-    "recent": [
-        {
-            "date": date(2026, 12, 27),
-            "description": "Dinner with friends",
-            "category": "Food",
-            "amount": 780.00,
-        },
-        {
-            "date": date(2026, 12, 23),
-            "description": "Gift wrapping",
-            "category": "Other",
-            "amount": 250.00,
-        },
-        {
-            "date": date(2026, 12, 19),
-            "description": "Running shoes",
-            "category": "Shopping",
-            "amount": 1899.00,
-        },
-        {
-            "date": date(2026, 12, 15),
-            "description": "Movie tickets",
-            "category": "Entertainment",
-            "amount": 499.00,
-        },
-        {
-            "date": date(2026, 12, 11),
-            "description": "Pharmacy",
-            "category": "Health",
-            "amount": 620.00,
-        },
-    ],
-}
 
 app = Flask(__name__)
 # Without SECRET_KEY, sessions end whenever the server restarts.
@@ -103,6 +50,70 @@ def load_current_user():
     g.user = get_user_by_id(session["user_id"])
     if g.user is None:
         session.clear()
+
+
+# ------------------------------------------------------------------ #
+# Profile: user card                                                  #
+# ------------------------------------------------------------------ #
+
+def build_user_card(user):
+    """Return the name, email, initials and joining month for the user card."""
+    words = user["name"].split()
+    initials = words[0][0] + (words[-1][0] if len(words) > 1 else "")
+    return {
+        "name": user["name"],
+        "email": user["email"],
+        "initials": initials.upper(),
+        "member_since": datetime.fromisoformat(user["created_at"]).strftime("%B %Y"),
+    }
+
+
+# ------------------------------------------------------------------ #
+# Profile: transaction history                                        #
+# ------------------------------------------------------------------ #
+
+def build_transaction_history(user_id):
+    """Return the user's newest expenses, with a dash for each missing description."""
+    return [
+        {
+            "date": date.fromisoformat(expense["date"]),
+            "description": (expense["description"] or "").strip() or "—",
+            "category": expense["category"],
+            "amount": expense["amount"],
+        }
+        for expense in get_recent_expenses(user_id)
+    ]
+
+
+# ------------------------------------------------------------------ #
+# Profile: summary                                                    #
+# ------------------------------------------------------------------ #
+
+def build_summary(user_id):
+    """Return the total spent and number of expenses for the summary."""
+    summary = get_expense_summary(user_id)
+    return {"total": summary["total"], "expense_count": summary["expense_count"]}
+
+
+# ------------------------------------------------------------------ #
+# Profile: category breakdown                                         #
+# ------------------------------------------------------------------ #
+
+def build_category_breakdown(user_id):
+    """Return each category's name, amount and whole-number percent, largest first."""
+    categories = [
+        {"name": row["name"], "amount": row["amount"], "percent": 0}
+        for row in get_category_totals(user_id)
+    ]
+    total = sum(category["amount"] for category in categories)
+    if total <= 0:
+        return categories
+
+    for category in categories:
+        category["percent"] = round(category["amount"] / total * 100)
+    # Rounding can leave the sum slightly off 100, so the largest takes the difference.
+    categories[0]["percent"] += 100 - sum(category["percent"] for category in categories)
+    return categories
 
 
 # ------------------------------------------------------------------ #
@@ -170,10 +181,17 @@ def logout():
 
 @app.route("/profile")
 def profile():
-    if not session.get("user_id"):
+    if g.user is None:
         return redirect(url_for("login"))
 
-    return render_template("profile.html", sample=SAMPLE_PROFILE)
+    user_id = g.user["id"]
+    return render_template(
+        "profile.html",
+        user=build_user_card(g.user),
+        transactions=build_transaction_history(user_id),
+        summary=build_summary(user_id),
+        categories=build_category_breakdown(user_id),
+    )
 
 
 @app.route("/terms")

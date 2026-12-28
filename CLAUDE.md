@@ -13,7 +13,7 @@ Spendly is a lightweight personal expense tracker built with Flask and SQLite.
 spendly/
 ├── app.py              # All routes — single file, no blueprints
 ├── database/
-│   └── db.py           # SQLite helpers: get_db(), init_db(), seed_db(), create_user(), authenticate_user(), get_user_by_id()
+│   └── db.py           # SQLite helpers: get_db(), init_db(), seed_db(), create_user(), authenticate_user(), get_user_by_id(), get_recent_expenses(), get_expense_summary(), get_category_totals()
 ├── templates/
 │   ├── base.html       # Shared layout — all templates must extend this
 │   └── *.html          # One template per page
@@ -99,7 +99,7 @@ pytest -s
 | `GET/POST /register` | Implemented — renders `register.html`, creates the user, redirects to `/login` |
 | `GET/POST /login` | Implemented — renders `login.html`, checks credentials, starts the session, redirects to `/profile` |
 | `GET /logout` | Implemented — clears the session, redirects to `/` |
-| `GET /profile` | Implemented — renders `profile.html` with hardcoded sample data; redirects to `/login` if signed out |
+| `GET /profile` | Implemented — renders `profile.html` with the signed-in user's details, recent expenses, summary and category breakdown; redirects to `/login` if signed out |
 | `GET /expenses/add` | Stub — Step 7 |
 | `GET /expenses/<id>/edit` | Stub — Step 8 |
 | `GET /expenses/<id>/delete` | Stub — Step 9 |

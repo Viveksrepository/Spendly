@@ -3,7 +3,7 @@ from contextlib import closing
 from datetime import date
 from pathlib import Path
 
-from werkzeug.security import generate_password_hash
+from werkzeug.security import check_password_hash, generate_password_hash
 
 DB_PATH = Path(__file__).resolve().parent.parent / "expense_tracker.db"
 
@@ -75,6 +75,28 @@ def create_user(name, email, password):
             ).lastrowid
     except sqlite3.IntegrityError:
         return None
+
+
+def authenticate_user(email, password):
+    """Return the user's id, or None if the email or password is wrong.
+
+    The email must already be lowercased, as in create_user().
+    """
+    with closing(get_db()) as conn:
+        user = conn.execute(
+            "SELECT id, password_hash FROM users WHERE email = ?", (email,)
+        ).fetchone()
+    if user is None or not check_password_hash(user["password_hash"], password):
+        return None
+    return user["id"]
+
+
+def get_user_by_id(user_id):
+    """Return the user's id, name and email, or None if there is no such user."""
+    with closing(get_db()) as conn:
+        return conn.execute(
+            "SELECT id, name, email FROM users WHERE id = ?", (user_id,)
+        ).fetchone()
 
 
 def seed_db():

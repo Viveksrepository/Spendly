@@ -1,7 +1,7 @@
 import os
 import re
 import secrets
-from datetime import date, datetime
+from datetime import date
 
 from flask import Flask, g, redirect, render_template, request, session, url_for
 
@@ -17,9 +17,15 @@ from database.db import (
 EMAIL_PATTERN = re.compile(r"[^@\s]+@[^@\s.]+(\.[^@\s.]+)+")
 MIN_PASSWORD_LENGTH = 8
 
-# TEMPORARY: sample figures (in ₹) for the profile page.
-# Delete this once the page shows the user's real expenses.
+# TEMPORARY: sample details and figures (in ₹) for the profile page.
+# Delete this once the page shows the user's real details and expenses.
 SAMPLE_PROFILE = {
+    "user": {
+        "name": "Nitish Sharma",
+        "email": "nitish@example.com",
+        "initials": "NS",
+        "member_since": "January 2026",
+    },
     "total": 6128.00,
     "expense_count": 8,
     # Largest first: the page shows the first one as the top category.
@@ -88,13 +94,6 @@ def validate_registration(name, email, password):
     return None
 
 
-def format_member_since(created_at):
-    """Return a month such as "December 2026", or None if created_at is missing."""
-    if not created_at:
-        return None
-    return datetime.fromisoformat(created_at).strftime("%B %Y")
-
-
 @app.before_request
 def load_current_user():
     """Set g.user to the signed-in user, or None."""
@@ -118,7 +117,7 @@ def landing():
 @app.route("/register", methods=["GET", "POST"])
 def register():
     if g.user:
-        return redirect(url_for("landing"))
+        return redirect(url_for("profile"))
 
     if request.method == "GET":
         return render_template("register.html")
@@ -141,7 +140,7 @@ def register():
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if g.user:
-        return redirect(url_for("landing"))
+        return redirect(url_for("profile"))
 
     if request.method == "GET":
         return render_template("login.html")
@@ -160,7 +159,7 @@ def login():
 
     session.clear()
     session["user_id"] = user_id
-    return redirect(url_for("landing"))
+    return redirect(url_for("profile"))
 
 
 @app.route("/logout")
@@ -171,14 +170,10 @@ def logout():
 
 @app.route("/profile")
 def profile():
-    if not g.user:
+    if not session.get("user_id"):
         return redirect(url_for("login"))
 
-    return render_template(
-        "profile.html",
-        member_since=format_member_since(g.user["created_at"]),
-        sample=SAMPLE_PROFILE,
-    )
+    return render_template("profile.html", sample=SAMPLE_PROFILE)
 
 
 @app.route("/terms")

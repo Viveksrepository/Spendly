@@ -49,7 +49,7 @@ def assert_signed_out(client):
 def test_demo_user_can_sign_in(client):
     response = login(client)
     assert response.status_code == 302
-    assert response.location == "/"
+    assert response.location == "/profile"
     assert_signed_in(client, "Demo User")
 
 
@@ -195,7 +195,7 @@ def test_signed_in_user_is_redirected_from_auth_pages(client, path, method):
     login(client)
     response = client.open(path, method=method, data=VALID_FORM)
     assert response.status_code == 302
-    assert response.location == "/"
+    assert response.location == "/profile"
     assert_signed_in(client, "Demo User")
     assert len(fetch_all("SELECT id FROM users")) == 1
 

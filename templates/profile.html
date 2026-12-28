@@ -10,23 +10,28 @@
 
 {% block content %}
 
+{# Icons: Lucide v0.544.0 (ISC licence) #}
 <div class="profile">
 
+    <p class="profile-notice">Sample data: your own details and expenses will appear here soon.</p>
+
     <section class="profile-card profile-header">
-        <div class="profile-avatar" aria-hidden="true">{{ g.user.name[:1]|upper }}</div>
+        <div class="profile-avatar" aria-hidden="true">{{ sample.user.initials }}</div>
         <div class="profile-identity">
-            <h1 class="profile-name">{{ g.user.name }}</h1>
-            <p class="profile-email">{{ g.user.email }}</p>
-            {% if member_since %}
-            <p class="profile-since">Member since {{ member_since }}</p>
-            {% endif %}
+            <h1 class="profile-name">{{ sample.user.name }}</h1>
+            <p class="profile-email">{{ sample.user.email }}</p>
+            <p class="profile-since">Member since {{ sample.user.member_since }}</p>
         </div>
     </section>
 
-    <p class="profile-notice">Sample data: your own expenses will appear here soon.</p>
-
     <section>
-        <h2 class="profile-heading">Summary</h2>
+        <h2 class="profile-heading">
+            <svg class="profile-icon" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/>
+                <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>
+            </svg>
+            Summary
+        </h2>
         <dl class="summary-grid">
             <div class="profile-card">
                 <dt>Total spent</dt>
@@ -44,24 +49,15 @@
     </section>
 
     <section>
-        <h2 class="profile-heading">Spending by category</h2>
-        <ul class="profile-card category-list">
-            {% for category in sample.categories %}
-            {% set share = (category.amount / sample.total * 100)|round|int %}
-            <li class="category-row">
-                <span class="category-name">{{ category.name }}</span>
-                <div class="category-track" aria-hidden="true">
-                    <div class="category-bar" style="width: {{ share }}%"></div>
-                </div>
-                <span class="category-amount">{{ rupees(category.amount) }}</span>
-                <span class="category-share">{{ share }}%</span>
-            </li>
-            {% endfor %}
-        </ul>
-    </section>
-
-    <section>
-        <h2 class="profile-heading" id="recent-heading">Recent expenses</h2>
+        <h2 class="profile-heading" id="recent-heading">
+            <svg class="profile-icon" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/>
+                <path d="M14 8H8"/>
+                <path d="M16 12H8"/>
+                <path d="M13 16H8"/>
+            </svg>
+            Recent expenses
+        </h2>
         <div class="profile-card expense-table-wrap">
             <table class="expense-table" aria-labelledby="recent-heading">
                 <thead>
@@ -75,15 +71,36 @@
                 <tbody>
                     {% for expense in sample.recent %}
                     <tr>
-                        <td>{{ expense.date.strftime("%d %b %Y") }}</td>
+                        {# The no-break space keeps the day and month together on phones. #}
+                        <td>{{ expense.date.strftime("%d\u00a0%b %Y") }}</td>
                         <td>{{ expense.description }}</td>
-                        <td>{{ expense.category }}</td>
+                        <td><span class="category-badge">{{ expense.category }}</span></td>
                         <td class="expense-amount">{{ rupees(expense.amount) }}</td>
                     </tr>
                     {% endfor %}
                 </tbody>
             </table>
         </div>
+    </section>
+
+    <section>
+        <h2 class="profile-heading">
+            <svg class="profile-icon" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M21 12c.552 0 1.005-.449.95-.998a10 10 0 0 0-8.953-8.951c-.55-.055-.998.398-.998.95v8a1 1 0 0 0 1 1z"/>
+                <path d="M21.21 15.89A10 10 0 1 1 8 2.83"/>
+            </svg>
+            Spending by category
+        </h2>
+        <ul class="profile-card category-list">
+            {% for category in sample.categories %}
+            <li class="category-row">
+                <span class="category-name">{{ category.name }}</span>
+                <progress class="category-bar" max="{{ sample.total }}" value="{{ category.amount }}" aria-hidden="true"></progress>
+                <span class="category-amount">{{ rupees(category.amount) }}</span>
+                <span class="category-share">{{ (category.amount / sample.total * 100)|round|int }}%</span>
+            </li>
+            {% endfor %}
+        </ul>
     </section>
 
 </div>

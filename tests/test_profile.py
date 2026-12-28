@@ -11,7 +11,8 @@ from tests.test_registration import VALID_FORM, fetch_all, register
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 PROFILE_CSS = "/static/css/profile.css"
-NOTICE = "Sample data: your own expenses will appear here soon."
+NOTICE = "Sample data: your own details and expenses will appear here soon."
+SAMPLE_NAME = '<h1 class="profile-name">Nitish Sharma</h1>'
 
 
 def execute(sql, params=()):
@@ -27,7 +28,7 @@ def get_profile(client):
 
 def get_section(page, heading):
     """Return the page from the given section heading to the end of that section."""
-    return page.split(f">{heading}</h2>")[1].split("</section>")[0]
+    return re.split(rf">\s*{heading}\s*</h2>", page)[1].split("</section>")[0]
 
 
 def get_cells(html, tag, css_class=""):
@@ -61,56 +62,38 @@ def test_deleted_user_is_redirected_to_login(client):
     assert get_session(client) == {}
 
 
-# Account header
+# User card
 
 
-def test_demo_user_details_are_shown(demo_page):
-    assert '<h1 class="profile-name">Demo User</h1>' in demo_page
-    assert DEMO_EMAIL in demo_page
-    assert '<div class="profile-avatar" aria-hidden="true">D</div>' in demo_page
+def test_user_card_shows_the_sample_person(demo_page):
+    assert SAMPLE_NAME in demo_page
+    assert '<p class="profile-email">nitish@example.com</p>' in demo_page
+    assert '<div class="profile-avatar" aria-hidden="true">NS</div>' in demo_page
+    assert "Member since January 2026" in demo_page
 
 
-def test_new_user_sees_their_own_details(client):
-    register(client, name="asha rao")
+def test_navbar_shows_the_real_user_beside_the_sample_card(client):
+    register(client)
     login(client, VALID_FORM["email"], VALID_FORM["password"])
     page = get_profile(client)
 
-    assert '<h1 class="profile-name">asha rao</h1>' in page
-    assert VALID_FORM["email"] in page
-    assert '<div class="profile-avatar" aria-hidden="true">A</div>' in page
-    assert "Demo User" not in page
-    assert DEMO_EMAIL not in page
+    assert f'<span class="nav-user">{VALID_FORM["name"]}</span>' in page
+    assert '<a href="/logout" class="nav-cta">Sign out</a>' in page
+    assert SAMPLE_NAME in page
+    assert VALID_FORM["email"] not in page
 
 
-@pytest.mark.parametrize(
-    "created_at", ["2026-03-31 23:59:59", "2026-03-31T23:59:59.123456"]
-)
-def test_member_since_shows_the_month_the_account_was_created(client, created_at):
-    execute("UPDATE users SET created_at = ?", (created_at,))
-    login(client)
-    assert "Member since March 2026" in get_profile(client)
-
-
-def test_member_since_is_hidden_when_the_date_is_missing(client):
-    execute("UPDATE users SET created_at = NULL")
-    login(client)
-    assert "Member since" not in get_profile(client)
-
-
-def test_name_and_email_are_escaped(client):
-    email = "<b>asha</b>@example.com"
-    register(client, name="<script>alert(1)</script>", email=email)
-    login(client, email, VALID_FORM["password"])
+def test_navbar_name_is_escaped(client):
+    register(client, name="<script>alert(1)</script>")
+    login(client, VALID_FORM["email"], VALID_FORM["password"])
     page = get_profile(client)
     assert "<script>alert(1)</script>" not in page
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in page
-    assert email not in page
-    assert "&lt;b&gt;asha&lt;/b&gt;@example.com" in page
 
 
 def test_password_hash_is_not_exposed(client):
     user = db.get_user_by_id(get_user_id(DEMO_EMAIL))
-    assert user.keys() == ["id", "name", "email", "created_at"]
+    assert user.keys() == ["id", "name", "email"]
 
     login(client)
     password_hash = fetch_all("SELECT password_hash FROM users")[0]["password_hash"]
@@ -119,11 +102,21 @@ def test_password_hash_is_not_exposed(client):
     assert password_hash.split("$")[0] not in page
 
 
-# Sample figures
+# Sample data
 
 
-def test_notice_comes_before_the_figures(demo_page):
-    assert demo_page.index(NOTICE) < demo_page.index("₹")
+def test_notice_comes_before_the_sample_data(demo_page):
+    assert demo_page.index(NOTICE) < demo_page.index(SAMPLE_NAME)
+
+
+def test_sections_are_in_spec_order(demo_page):
+    headings = re.findall(r"([\w ]+?)\s*</h[12]>", demo_page)
+    assert [heading.strip() for heading in headings] == [
+        "Nitish Sharma",
+        "Summary",
+        "Recent expenses",
+        "Spending by category",
+    ]
 
 
 def test_summary(demo_page):
@@ -134,22 +127,21 @@ def test_summary(demo_page):
 
 def test_categories_are_listed_largest_first(demo_page):
     section = get_section(demo_page, "Spending by category")
-    assert section.count('<div class="category-track" aria-hidden="true">') == 7
     rows = zip(
         get_cells(section, "span", "category-name"),
         get_cells(section, "span", "category-amount"),
         get_cells(section, "span", "category-share"),
-        re.findall(r'style="width: (\d+%)"', section),
+        re.findall(r'<progress class="category-bar" max="6128.0" value="(.*?)"', section),
         strict=True,
     )
     assert list(rows) == [
-        ("Shopping", "₹1,899.00", "31%", "31%"),
-        ("Bills", "₹1,450.00", "24%", "24%"),
-        ("Food", "₹1,230.00", "20%", "20%"),
-        ("Health", "₹620.00", "10%", "10%"),
-        ("Entertainment", "₹499.00", "8%", "8%"),
-        ("Other", "₹250.00", "4%", "4%"),
-        ("Transport", "₹180.00", "3%", "3%"),
+        ("Shopping", "₹1,899.00", "31%", "1899.0"),
+        ("Bills", "₹1,450.00", "24%", "1450.0"),
+        ("Food", "₹1,230.00", "20%", "1230.0"),
+        ("Health", "₹620.00", "10%", "620.0"),
+        ("Entertainment", "₹499.00", "8%", "499.0"),
+        ("Other", "₹250.00", "4%", "250.0"),
+        ("Transport", "₹180.00", "3%", "180.0"),
     ]
 
 
@@ -161,7 +153,17 @@ def test_recent_expenses_are_listed_newest_first(demo_page):
         "Category",
         "Amount",
     ]
-    cells = re.findall(r"<td.*?>(.*?)</td>", section)
+    assert get_cells(section, "span", "category-badge") == [
+        "Food",
+        "Other",
+        "Shopping",
+        "Entertainment",
+        "Health",
+    ]
+    cells = [
+        re.sub(r"<.*?>", "", cell).replace("\u00a0", " ")
+        for cell in re.findall(r"<td.*?>(.*?)</td>", section)
+    ]
     assert [cells[i : i + 4] for i in range(0, len(cells), 4)] == [
         ["27 Dec 2026", "Dinner with friends", "Food", "₹780.00"],
         ["23 Dec 2026", "Gift wrapping", "Other", "₹250.00"],
@@ -196,15 +198,14 @@ def test_profile_css_is_loaded_on_the_profile_page_only(client):
         assert PROFILE_CSS not in client.get(path).text
 
 
-def test_only_bar_widths_are_styled_inline(demo_page):
+def test_no_inline_styles(demo_page):
     assert "<style" not in demo_page
-    styles = re.findall(r'style="(.*?)"', demo_page)
-    assert all(re.fullmatch(r"width: \d+%", style) for style in styles)
+    assert "style=" not in demo_page
 
 
-def test_profile_css_has_no_hex_colours():
-    css = (PROJECT_ROOT / "static/css/profile.css").read_text()
-    assert not re.search(r"#[0-9a-fA-F]{3,8}\b", css)
+@pytest.mark.parametrize("path", ["static/css/profile.css", "templates/profile.html"])
+def test_no_hex_colours(path):
+    assert not re.search(r"#[0-9a-fA-F]{3,8}\b", (PROJECT_ROOT / path).read_text())
 
 
 # Navbar

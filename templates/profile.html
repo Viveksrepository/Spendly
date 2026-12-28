@@ -13,14 +13,12 @@
 {# Icons: Lucide v0.544.0 (ISC licence) #}
 <div class="profile">
 
-    <p class="profile-notice">Sample data: your own details and expenses will appear here soon.</p>
-
     <section class="profile-card profile-header">
-        <div class="profile-avatar" aria-hidden="true">{{ sample.user.initials }}</div>
+        <div class="profile-avatar" aria-hidden="true">{{ user.initials }}</div>
         <div class="profile-identity">
-            <h1 class="profile-name">{{ sample.user.name }}</h1>
-            <p class="profile-email">{{ sample.user.email }}</p>
-            <p class="profile-since">Member since {{ sample.user.member_since }}</p>
+            <h1 class="profile-name">{{ user.name }}</h1>
+            <p class="profile-email">{{ user.email }}</p>
+            <p class="profile-since">Member since {{ user.member_since }}</p>
         </div>
     </section>
 
@@ -35,15 +33,15 @@
         <dl class="summary-grid">
             <div class="profile-card">
                 <dt>Total spent</dt>
-                <dd>{{ rupees(sample.total) }}</dd>
+                <dd>{{ rupees(summary.total) }}</dd>
             </div>
             <div class="profile-card">
                 <dt>Expenses</dt>
-                <dd>{{ sample.expense_count }}</dd>
+                <dd>{{ summary.expense_count }}</dd>
             </div>
             <div class="profile-card">
                 <dt>Top category</dt>
-                <dd>{{ sample.categories[0].name }}</dd>
+                <dd>{{ categories[0].name if categories else "—" }}</dd>
             </div>
         </dl>
     </section>
@@ -58,6 +56,7 @@
             </svg>
             Recent expenses
         </h2>
+        {% if transactions %}
         <div class="profile-card expense-table-wrap">
             <table class="expense-table" aria-labelledby="recent-heading">
                 <thead>
@@ -69,7 +68,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    {% for expense in sample.recent %}
+                    {% for expense in transactions %}
                     <tr>
                         {# The no-break space keeps the day and month together on phones. #}
                         <td>{{ expense.date.strftime("%d\u00a0%b %Y") }}</td>
@@ -81,6 +80,9 @@
                 </tbody>
             </table>
         </div>
+        {% else %}
+        <p class="profile-card profile-empty">No expenses yet.</p>
+        {% endif %}
     </section>
 
     <section>
@@ -91,16 +93,20 @@
             </svg>
             Spending by category
         </h2>
+        {% if categories %}
         <ul class="profile-card category-list">
-            {% for category in sample.categories %}
+            {% for category in categories %}
             <li class="category-row">
                 <span class="category-name">{{ category.name }}</span>
-                <progress class="category-bar" max="{{ sample.total }}" value="{{ category.amount }}" aria-hidden="true"></progress>
+                <progress class="category-bar" max="100" value="{{ category.percent }}" aria-hidden="true"></progress>
                 <span class="category-amount">{{ rupees(category.amount) }}</span>
-                <span class="category-share">{{ (category.amount / sample.total * 100)|round|int }}%</span>
+                <span class="category-share">{{ category.percent }}%</span>
             </li>
             {% endfor %}
         </ul>
+        {% else %}
+        <p class="profile-card profile-empty">No expenses yet.</p>
+        {% endif %}
     </section>
 
 </div>

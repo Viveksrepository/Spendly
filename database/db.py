@@ -92,12 +92,61 @@ def authenticate_user(email, password):
 
 
 def get_user_by_id(user_id):
-    """Return the user's id, name and email, or None if there is no such user."""
+    """Return the user's id, name, email and created_at, or None if not found."""
     with closing(get_db()) as conn:
         return conn.execute(
-            "SELECT id, name, email FROM users WHERE id = ?", (user_id,)
+            "SELECT id, name, email, created_at FROM users WHERE id = ?", (user_id,)
         ).fetchone()
 
+
+# ------------------------------------------------------------------ #
+# Profile: transaction history                                        #
+# ------------------------------------------------------------------ #
+
+def get_recent_expenses(user_id, limit=10):
+    """Return the user's newest expenses, at most limit of them."""
+    with closing(get_db()) as conn:
+        return conn.execute(
+            "SELECT date, description, category, amount FROM expenses "
+            "WHERE user_id = ? ORDER BY date DESC, id DESC LIMIT ?",
+            (user_id, limit),
+        ).fetchall()
+
+
+# ------------------------------------------------------------------ #
+# Profile: summary                                                    #
+# ------------------------------------------------------------------ #
+
+def get_expense_summary(user_id):
+    """Return the user's total spent and expense_count, both 0 without expenses."""
+    with closing(get_db()) as conn:
+        # Unlike SUM, TOTAL returns 0.0 when there are no rows.
+        return conn.execute(
+            "SELECT ROUND(TOTAL(amount), 2) AS total, COUNT(*) AS expense_count "
+            "FROM expenses WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()
+
+
+# ------------------------------------------------------------------ #
+# Profile: category breakdown                                         #
+# ------------------------------------------------------------------ #
+
+def get_category_totals(user_id):
+    """Return the name and total amount of each of the user's categories, largest first."""
+    with closing(get_db()) as conn:
+        # "ORDER BY amount" sorts by the rounded total, not by expenses.amount.
+        return conn.execute(
+            "SELECT category AS name, ROUND(SUM(amount), 2) AS amount "
+            "FROM expenses WHERE user_id = ? "
+            "GROUP BY category ORDER BY amount DESC, category",
+            (user_id,),
+        ).fetchall()
+
+
+# ------------------------------------------------------------------ #
+# Seed data                                                           #
+# ------------------------------------------------------------------ #
 
 def seed_db():
     """Insert a demo user and sample expenses, unless users already exist."""

@@ -1,7 +1,8 @@
 import os
 import re
 import secrets
-from datetime import date, datetime
+from calendar import monthrange
+from datetime import date, datetime, timedelta
 
 from flask import Flask, g, redirect, render_template, request, session, url_for
 
@@ -69,11 +70,62 @@ def build_user_card(user):
 
 
 # ------------------------------------------------------------------ #
+# Profile: date filter                                                #
+# ------------------------------------------------------------------ #
+
+def parse_date_range(start_text, end_text):
+    """Return the start date, end date and error message, each None if absent.
+
+    Dates are returned as YYYY-MM-DD text, and both are None if there is an error.
+    Inputs must already be trimmed.
+    """
+    try:
+        # isoformat() because some Python versions also accept forms such as 20261201.
+        start_date = date.fromisoformat(start_text).isoformat() if start_text else None
+        end_date = date.fromisoformat(end_text).isoformat() if end_text else None
+    except ValueError:
+        return None, None, "Please enter valid dates."
+    if start_date and end_date and start_date > end_date:
+        return None, None, "The start date must be on or before the end date."
+    return start_date, end_date, None
+
+
+def build_date_presets(today, start_date, end_date, has_error=False):
+    """Return each quick option's label and dates, and whether it is active.
+
+    The option matching the given dates is active, or none if there was an error.
+    """
+    this_month_start = today.replace(day=1)
+    this_month_end = today.replace(day=monthrange(today.year, today.month)[1])
+    last_month_end = this_month_start - timedelta(days=1)
+    last_month_start = last_month_end.replace(day=1)
+    three_months_start = (last_month_start - timedelta(days=1)).replace(day=1)
+    ranges = [
+        ("All time", None, None),
+        ("This month", this_month_start.isoformat(), this_month_end.isoformat()),
+        ("Last month", last_month_start.isoformat(), last_month_end.isoformat()),
+        ("Last 3 months", three_months_start.isoformat(), this_month_end.isoformat()),
+    ]
+    return [
+        {
+            "label": label,
+            "start_date": start,
+            "end_date": end,
+            "active": not has_error and (start, end) == (start_date, end_date),
+        }
+        for label, start, end in ranges
+    ]
+
+
+# ------------------------------------------------------------------ #
 # Profile: transaction history                                        #
 # ------------------------------------------------------------------ #
 
-def build_transaction_history(user_id):
-    """Return the user's newest expenses, with a dash for each missing description."""
+def build_transaction_history(user_id, start_date=None, end_date=None):
+    """Return the user's newest expenses, with a dash for each missing description.
+
+    Only expenses within the date range count, if one is given.
+    """
     return [
         {
             "date": date.fromisoformat(expense["date"]),
@@ -81,7 +133,9 @@ def build_transaction_history(user_id):
             "category": expense["category"],
             "amount": expense["amount"],
         }
-        for expense in get_recent_expenses(user_id)
+        for expense in get_recent_expenses(
+            user_id, start_date=start_date, end_date=end_date
+        )
     ]
 
 
@@ -89,9 +143,12 @@ def build_transaction_history(user_id):
 # Profile: summary                                                    #
 # ------------------------------------------------------------------ #
 
-def build_summary(user_id):
-    """Return the total spent and number of expenses for the summary."""
-    summary = get_expense_summary(user_id)
+def build_summary(user_id, start_date=None, end_date=None):
+    """Return the total spent and number of expenses for the summary.
+
+    Only expenses within the date range count, if one is given.
+    """
+    summary = get_expense_summary(user_id, start_date, end_date)
     return {"total": summary["total"], "expense_count": summary["expense_count"]}
 
 
@@ -99,11 +156,14 @@ def build_summary(user_id):
 # Profile: category breakdown                                         #
 # ------------------------------------------------------------------ #
 
-def build_category_breakdown(user_id):
-    """Return each category's name, amount and whole-number percent, largest first."""
+def build_category_breakdown(user_id, start_date=None, end_date=None):
+    """Return each category's name, amount and whole-number percent, largest first.
+
+    Only expenses within the date range count, if one is given.
+    """
     categories = [
         {"name": row["name"], "amount": row["amount"], "percent": 0}
-        for row in get_category_totals(user_id)
+        for row in get_category_totals(user_id, start_date, end_date)
     ]
     total = sum(category["amount"] for category in categories)
     if total <= 0:
@@ -185,13 +245,25 @@ def profile():
         return redirect(url_for("login"))
 
     user_id = g.user["id"]
-    return render_template(
+    start_text = request.args.get("start_date", "").strip()
+    end_text = request.args.get("end_date", "").strip()
+    start_date, end_date, error = parse_date_range(start_text, end_text)
+
+    page = render_template(
         "profile.html",
         user=build_user_card(g.user),
-        transactions=build_transaction_history(user_id),
-        summary=build_summary(user_id),
-        categories=build_category_breakdown(user_id),
+        date_presets=build_date_presets(
+            date.today(), start_date, end_date, has_error=bool(error)
+        ),
+        start_value=start_text if error else start_date,
+        end_value=end_text if error else end_date,
+        filtered=bool(start_date or end_date),
+        error=error,
+        transactions=build_transaction_history(user_id, start_date, end_date),
+        summary=build_summary(user_id, start_date, end_date),
+        categories=build_category_breakdown(user_id, start_date, end_date),
     )
+    return page, 400 if error else 200
 
 
 @app.route("/terms")

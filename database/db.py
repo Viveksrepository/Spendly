@@ -103,13 +103,18 @@ def get_user_by_id(user_id):
 # Profile: transaction history                                        #
 # ------------------------------------------------------------------ #
 
-def get_recent_expenses(user_id, limit=10):
-    """Return the user's newest expenses, at most limit of them."""
+def get_recent_expenses(user_id, limit=10, start_date=None, end_date=None):
+    """Return the user's newest expenses, at most limit of them.
+
+    Dates are inclusive YYYY-MM-DD text; None means no limit on that side.
+    """
     with closing(get_db()) as conn:
         return conn.execute(
             "SELECT date, description, category, amount FROM expenses "
-            "WHERE user_id = ? ORDER BY date DESC, id DESC LIMIT ?",
-            (user_id, limit),
+            "WHERE user_id = ? "
+            "AND date BETWEEN COALESCE(?, date) AND COALESCE(?, date) "
+            "ORDER BY date DESC, id DESC LIMIT ?",
+            (user_id, start_date, end_date, limit),
         ).fetchall()
 
 
@@ -117,14 +122,18 @@ def get_recent_expenses(user_id, limit=10):
 # Profile: summary                                                    #
 # ------------------------------------------------------------------ #
 
-def get_expense_summary(user_id):
-    """Return the user's total spent and expense_count, both 0 without expenses."""
+def get_expense_summary(user_id, start_date=None, end_date=None):
+    """Return the user's total spent and expense_count, both 0 without expenses.
+
+    Dates are inclusive YYYY-MM-DD text; None means no limit on that side.
+    """
     with closing(get_db()) as conn:
         # Unlike SUM, TOTAL returns 0.0 when there are no rows.
         return conn.execute(
             "SELECT ROUND(TOTAL(amount), 2) AS total, COUNT(*) AS expense_count "
-            "FROM expenses WHERE user_id = ?",
-            (user_id,),
+            "FROM expenses WHERE user_id = ? "
+            "AND date BETWEEN COALESCE(?, date) AND COALESCE(?, date)",
+            (user_id, start_date, end_date),
         ).fetchone()
 
 
@@ -132,15 +141,19 @@ def get_expense_summary(user_id):
 # Profile: category breakdown                                         #
 # ------------------------------------------------------------------ #
 
-def get_category_totals(user_id):
-    """Return the name and total amount of each of the user's categories, largest first."""
+def get_category_totals(user_id, start_date=None, end_date=None):
+    """Return the name and total amount of each of the user's categories, largest first.
+
+    Dates are inclusive YYYY-MM-DD text; None means no limit on that side.
+    """
     with closing(get_db()) as conn:
         # "ORDER BY amount" sorts by the rounded total, not by expenses.amount.
         return conn.execute(
             "SELECT category AS name, ROUND(SUM(amount), 2) AS amount "
             "FROM expenses WHERE user_id = ? "
+            "AND date BETWEEN COALESCE(?, date) AND COALESCE(?, date) "
             "GROUP BY category ORDER BY amount DESC, category",
-            (user_id,),
+            (user_id, start_date, end_date),
         ).fetchall()
 
 

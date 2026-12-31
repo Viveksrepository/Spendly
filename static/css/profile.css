@@ -85,6 +85,46 @@
 .profile-empty { color: var(--ink-muted); }
 
 /* ------------------------------------------------------------------ */
+/* Date filter                                                         */
+/* ------------------------------------------------------------------ */
+
+.date-filter {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+}
+
+.date-filter .form-group,
+.date-filter .auth-error { margin-bottom: 0; }
+
+.date-presets,
+.date-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.5rem;
+}
+
+.date-presets .btn-ghost {
+    padding: 0.4rem 1rem;
+    text-align: center;
+}
+
+.date-presets [aria-current="true"] {
+    border-color: var(--accent);
+    background: var(--accent-light);
+    color: var(--accent);
+}
+
+.date-form .form-group { flex: 0 1 12rem; }
+
+/* .form-input in style.css removes the browser's focus outline. */
+.date-filter :is(a, input, button):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------ */
 /* Summary                                                             */
 /* ------------------------------------------------------------------ */
 
@@ -228,6 +268,11 @@
     .profile { padding: 2rem 1rem; }
     .profile-card { padding: 1rem; }
     .profile-name { font-size: 1.6rem; }
+
+    .date-presets,
+    .date-form { display: grid; }
+    .date-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .date-form { grid-template-columns: minmax(0, 1fr); }
 
     /* The bar drops below its label. */
     .category-row { grid-template-columns: minmax(0, 1fr) auto 2.5rem; }

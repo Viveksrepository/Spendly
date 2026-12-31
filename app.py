@@ -3,11 +3,13 @@ import re
 import secrets
 from calendar import monthrange
 from datetime import date, datetime, timedelta
+from decimal import Decimal, InvalidOperation
 
 from flask import Flask, g, redirect, render_template, request, session, url_for
 
 from database.db import (
     authenticate_user,
+    create_expense,
     create_user,
     get_category_totals,
     get_expense_summary,
@@ -20,6 +22,19 @@ from database.db import (
 # something@domain.tld, with no whitespace and no empty domain parts
 EMAIL_PATTERN = re.compile(r"[^@\s]+@[^@\s.]+(\.[^@\s.]+)+")
 MIN_PASSWORD_LENGTH = 8
+
+EXPENSE_CATEGORIES = [
+    "Food",
+    "Transport",
+    "Bills",
+    "Health",
+    "Entertainment",
+    "Shopping",
+    "Other",
+]
+MIN_AMOUNT = Decimal("0.01")
+MAX_AMOUNT = Decimal("9999999.99")
+MAX_DESCRIPTION_LENGTH = 100
 
 app = Flask(__name__)
 # Without SECRET_KEY, sessions end whenever the server restarts.
@@ -177,6 +192,52 @@ def build_category_breakdown(user_id, start_date=None, end_date=None):
 
 
 # ------------------------------------------------------------------ #
+# Add expense                                                         #
+# ------------------------------------------------------------------ #
+
+def parse_amount(text):
+    """Return the amount as a Decimal, or None if it is not allowed."""
+    try:
+        amount = Decimal(text)
+    except InvalidOperation:
+        return None
+    # Decimal accepts nan and inf, and comparing nan raises an exception.
+    if not amount.is_finite() or not MIN_AMOUNT <= amount <= MAX_AMOUNT:
+        return None
+    # Check the range first: round() raises an exception for huge numbers.
+    return amount if amount == round(amount, 2) else None
+
+
+def parse_expense_form(form):
+    """Return the arguments for create_expense() and an error, one of them None.
+
+    Inputs must already be trimmed.
+    """
+    amount = parse_amount(form["amount"])
+    if amount is None:
+        return None, (
+            f"Please enter an amount from ₹{MIN_AMOUNT} to ₹{MAX_AMOUNT:,}, "
+            "with at most two decimal places."
+        )
+    if form["category"] not in EXPENSE_CATEGORIES:
+        return None, "Please choose a category."
+    try:
+        # isoformat() because some Python versions also accept forms such as 20261201.
+        expense_date = date.fromisoformat(form["date"]).isoformat()
+    except ValueError:
+        return None, "Please enter a valid date."
+    if len(form["description"]) > MAX_DESCRIPTION_LENGTH:
+        return None, f"Description must be at most {MAX_DESCRIPTION_LENGTH} characters."
+    expense = {
+        "amount": amount,
+        "category": form["category"],
+        "expense_date": expense_date,
+        "description": form["description"] or None,
+    }
+    return expense, None
+
+
+# ------------------------------------------------------------------ #
 # Routes                                                              #
 # ------------------------------------------------------------------ #
 
@@ -266,6 +327,33 @@ def profile():
     return page, 400 if error else 200
 
 
+@app.route("/expenses/add", methods=["GET", "POST"])
+def add_expense():
+    if g.user is None:
+        return redirect(url_for("login"))
+
+    # Flask also sends HEAD requests here, and only POST may save.
+    if request.method != "POST":
+        form = {"date": date.today().isoformat()}
+        return render_template(
+            "add_expense.html", categories=EXPENSE_CATEGORIES, form=form
+        )
+
+    form = {
+        field: request.form.get(field, "").strip()
+        for field in ("amount", "category", "date", "description")
+    }
+    expense, error = parse_expense_form(form)
+    if error:
+        page = render_template(
+            "add_expense.html", categories=EXPENSE_CATEGORIES, form=form, error=error
+        )
+        return page, 400
+
+    create_expense(g.user["id"], **expense)
+    return redirect(url_for("profile", added=1))
+
+
 @app.route("/terms")
 def terms():
     return render_template("terms.html")
@@ -279,11 +367,6 @@ def privacy():
 # ------------------------------------------------------------------ #
 # Placeholder routes — students will implement these                  #
 # ------------------------------------------------------------------ #
-
-@app.route("/expenses/add")
-def add_expense():
-    return "Add expense — coming in Step 7"
-
 
 @app.route("/expenses/<int:id>/edit")
 def edit_expense(id):

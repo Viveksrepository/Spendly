@@ -158,6 +158,24 @@ def get_category_totals(user_id, start_date=None, end_date=None):
 
 
 # ------------------------------------------------------------------ #
+# Add expense                                                         #
+# ------------------------------------------------------------------ #
+
+def create_expense(user_id, amount, category, expense_date, description=None):
+    """Insert an expense and return its id.
+
+    Inputs must already be validated, and the date must be YYYY-MM-DD text.
+    """
+    with closing(get_db()) as conn, conn:
+        return conn.execute(
+            "INSERT INTO expenses (user_id, amount, category, date, description) "
+            "VALUES (?, ?, ?, ?, ?)",
+            # SQLite cannot store a Decimal.
+            (user_id, float(amount), category, expense_date, description),
+        ).lastrowid
+
+
+# ------------------------------------------------------------------ #
 # Seed data                                                           #
 # ------------------------------------------------------------------ #
 

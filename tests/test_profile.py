@@ -27,7 +27,9 @@ def execute(sql, params=()):
         conn.execute(sql, params)
 
 
-def add_expense(user_id, amount=100, category="Food", day="2026-06-15", description="Lunch"):
+def add_expense(
+    user_id, amount=100, category="Food", day="2026-06-15", description="Lunch"
+):
     execute(
         "INSERT INTO expenses (user_id, amount, category, date, description) "
         "VALUES (?, ?, ?, ?, ?)",
@@ -52,13 +54,13 @@ def get_cells(html, tag, css_class=""):
 
 
 def get_transaction_rows(page):
-    """Return the text of each row in the recent expenses table."""
+    """Return each row of the recent expenses table as text, without the Edit link."""
     section = get_section(page, "Recent expenses")
     cells = [
         re.sub(r"<.*?>", "", cell).replace("\u00a0", " ")
         for cell in re.findall(r"<td.*?>(.*?)</td>", section)
     ]
-    return [cells[i : i + 4] for i in range(0, len(cells), 4)]
+    return [cells[i : i + 4] for i in range(0, len(cells), 5)]
 
 
 @pytest.fixture
@@ -150,6 +152,7 @@ def test_transactions_list_every_demo_expense_newest_first(demo_page):
         "Description",
         "Category",
         "Amount",
+        "",
     ]
     # The seeded expenses are all in the month the database was created.
     first_day = fetch_all("SELECT MIN(date) AS date FROM expenses")[0]["date"]
@@ -190,7 +193,9 @@ def test_transactions_on_the_same_date_show_the_last_added_first(new_user_id):
 
 
 @pytest.mark.parametrize("description", [None, "", "   "])
-def test_transactions_without_a_description_show_a_dash(client, new_user_id, description):
+def test_transactions_without_a_description_show_a_dash(
+    client, new_user_id, description
+):
     add_expense(new_user_id, description=description)
     assert get_transaction_rows(get_profile(client)) == [
         ["15 Jun 2026", "—", "Food", "₹100.00"]
@@ -332,7 +337,11 @@ def test_users_see_only_their_own_data(client, new_user_id):
     client.get("/logout")
     login(client)
     page = get_profile(client)
-    assert get_cells(get_section(page, "Summary"), "dd") == ["₹6,128.00", "8", "Shopping"]
+    assert get_cells(get_section(page, "Summary"), "dd") == [
+        "₹6,128.00",
+        "8",
+        "Shopping",
+    ]
     assert "Auto ride" not in page
 
 
@@ -341,7 +350,12 @@ def test_new_expense_appears_after_a_refresh(client, demo_page):
 
     page = get_profile(client)
     assert get_cells(get_section(page, "Summary"), "dd") == ["₹11,128.00", "9", "Bills"]
-    assert get_transaction_rows(page)[0] == ["01 Jan 2099", "Rent", "Bills", "₹5,000.00"]
+    assert get_transaction_rows(page)[0] == [
+        "01 Jan 2099",
+        "Rent",
+        "Bills",
+        "₹5,000.00",
+    ]
 
 
 def test_page_shows_ten_expenses_but_totals_count_all(client, new_user_id):

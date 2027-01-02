@@ -5,18 +5,29 @@ from calendar import monthrange
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
-from flask import Flask, g, redirect, render_template, request, session, url_for
+from flask import (
+    Flask,
+    abort,
+    g,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
 
 from database.db import (
     authenticate_user,
     create_expense,
     create_user,
     get_category_totals,
+    get_expense,
     get_expense_summary,
     get_recent_expenses,
     get_user_by_id,
     init_db,
     seed_db,
+    update_expense,
 )
 
 # something@domain.tld, with no whitespace and no empty domain parts
@@ -72,6 +83,7 @@ def load_current_user():
 # Profile: user card                                                  #
 # ------------------------------------------------------------------ #
 
+
 def build_user_card(user):
     """Return the name, email, initials and joining month for the user card."""
     words = user["name"].split()
@@ -87,6 +99,7 @@ def build_user_card(user):
 # ------------------------------------------------------------------ #
 # Profile: date filter                                                #
 # ------------------------------------------------------------------ #
+
 
 def parse_date_range(start_text, end_text):
     """Return the start date, end date and error message, each None if absent.
@@ -136,6 +149,7 @@ def build_date_presets(today, start_date, end_date, has_error=False):
 # Profile: transaction history                                        #
 # ------------------------------------------------------------------ #
 
+
 def build_transaction_history(user_id, start_date=None, end_date=None):
     """Return the user's newest expenses, with a dash for each missing description.
 
@@ -143,6 +157,7 @@ def build_transaction_history(user_id, start_date=None, end_date=None):
     """
     return [
         {
+            "id": expense["id"],
             "date": date.fromisoformat(expense["date"]),
             "description": (expense["description"] or "").strip() or "—",
             "category": expense["category"],
@@ -158,6 +173,7 @@ def build_transaction_history(user_id, start_date=None, end_date=None):
 # Profile: summary                                                    #
 # ------------------------------------------------------------------ #
 
+
 def build_summary(user_id, start_date=None, end_date=None):
     """Return the total spent and number of expenses for the summary.
 
@@ -170,6 +186,7 @@ def build_summary(user_id, start_date=None, end_date=None):
 # ------------------------------------------------------------------ #
 # Profile: category breakdown                                         #
 # ------------------------------------------------------------------ #
+
 
 def build_category_breakdown(user_id, start_date=None, end_date=None):
     """Return each category's name, amount and whole-number percent, largest first.
@@ -187,13 +204,16 @@ def build_category_breakdown(user_id, start_date=None, end_date=None):
     for category in categories:
         category["percent"] = round(category["amount"] / total * 100)
     # Rounding can leave the sum slightly off 100, so the largest takes the difference.
-    categories[0]["percent"] += 100 - sum(category["percent"] for category in categories)
+    categories[0]["percent"] += 100 - sum(
+        category["percent"] for category in categories
+    )
     return categories
 
 
 # ------------------------------------------------------------------ #
-# Add expense                                                         #
+# Add and edit expense                                                #
 # ------------------------------------------------------------------ #
+
 
 def parse_amount(text):
     """Return the amount as a Decimal, or None if it is not allowed."""
@@ -208,10 +228,28 @@ def parse_amount(text):
     return amount if amount == round(amount, 2) else None
 
 
-def parse_expense_form(form):
-    """Return the arguments for create_expense() and an error, one of them None.
+def read_expense_form(submitted):
+    """Return each expense field's trimmed text, empty if the field is missing."""
+    return {
+        field: submitted.get(field, "").strip()
+        for field in ("amount", "category", "date", "description")
+    }
 
-    Inputs must already be trimmed.
+
+def build_expense_form(expense):
+    """Return a saved expense as the text to show in the form."""
+    return {
+        "amount": f"{expense['amount']:.2f}",
+        "category": expense["category"],
+        "date": expense["date"],
+        "description": (expense["description"] or "").strip(),
+    }
+
+
+def parse_expense_form(form):
+    """Return the values for create_expense() or update_expense(), and an error.
+
+    One of the two is always None. Inputs must already be trimmed.
     """
     amount = parse_amount(form["amount"])
     if amount is None:
@@ -237,9 +275,21 @@ def parse_expense_form(form):
     return expense, None
 
 
+def render_edit_form(expense_id, form, error=None):
+    """Return the edit page with the given form values, and the error if any."""
+    return render_template(
+        "edit_expense.html",
+        categories=EXPENSE_CATEGORIES,
+        expense_id=expense_id,
+        form=form,
+        error=error,
+    )
+
+
 # ------------------------------------------------------------------ #
 # Routes                                                              #
 # ------------------------------------------------------------------ #
+
 
 @app.route("/")
 def landing():
@@ -260,11 +310,17 @@ def register():
 
     error = validate_registration(name, email, password)
     if error:
-        return render_template("register.html", error=error, name=name, email=email), 400
+        return (
+            render_template("register.html", error=error, name=name, email=email),
+            400,
+        )
 
     if create_user(name, email, password) is None:
         error = "That email is already registered."
-        return render_template("register.html", error=error, name=name, email=email), 409
+        return (
+            render_template("register.html", error=error, name=name, email=email),
+            409,
+        )
 
     return redirect(url_for("login", registered=1))
 
@@ -339,10 +395,7 @@ def add_expense():
             "add_expense.html", categories=EXPENSE_CATEGORIES, form=form
         )
 
-    form = {
-        field: request.form.get(field, "").strip()
-        for field in ("amount", "category", "date", "description")
-    }
+    form = read_expense_form(request.form)
     expense, error = parse_expense_form(form)
     if error:
         page = render_template(
@@ -352,6 +405,30 @@ def add_expense():
 
     create_expense(g.user["id"], **expense)
     return redirect(url_for("profile", added=1))
+
+
+@app.route("/expenses/<int:id>/edit", methods=["GET", "POST"])
+def edit_expense(id):
+    if g.user is None:
+        return redirect(url_for("login"))
+
+    saved = get_expense(id, g.user["id"])
+    if saved is None:
+        abort(404)
+
+    # Flask also sends HEAD requests here, and only POST may save.
+    if request.method != "POST":
+        return render_edit_form(id, build_expense_form(saved))
+
+    form = read_expense_form(request.form)
+    expense, error = parse_expense_form(form)
+    if error:
+        return render_edit_form(id, form, error), 400
+
+    # The expense may have been deleted since it was fetched.
+    if not update_expense(id, g.user["id"], **expense):
+        abort(404)
+    return redirect(url_for("profile", updated=1))
 
 
 @app.route("/terms")
@@ -367,10 +444,6 @@ def privacy():
 # ------------------------------------------------------------------ #
 # Placeholder routes — students will implement these                  #
 # ------------------------------------------------------------------ #
-
-@app.route("/expenses/<int:id>/edit")
-def edit_expense(id):
-    return "Edit expense — coming in Step 8"
 
 
 @app.route("/expenses/<int:id>/delete")

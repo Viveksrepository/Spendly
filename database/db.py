@@ -33,8 +33,7 @@ def init_db():
     """Create the tables if they do not exist."""
     # closing() closes the connection; the inner conn commits or rolls back.
     with closing(get_db()) as conn, conn:
-        conn.execute(
-            """
+        conn.execute("""
             CREATE TABLE IF NOT EXISTS users (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL,
@@ -42,10 +41,8 @@ def init_db():
                 password_hash TEXT NOT NULL,
                 created_at TEXT DEFAULT (datetime('now'))
             )
-            """
-        )
-        conn.execute(
-            """
+            """)
+        conn.execute("""
             CREATE TABLE IF NOT EXISTS expenses (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 user_id INTEGER NOT NULL,
@@ -56,8 +53,7 @@ def init_db():
                 created_at TEXT DEFAULT (datetime('now')),
                 FOREIGN KEY (user_id) REFERENCES users (id)
             )
-            """
-        )
+            """)
 
 
 def create_user(name, email, password):
@@ -103,6 +99,7 @@ def get_user_by_id(user_id):
 # Profile: transaction history                                        #
 # ------------------------------------------------------------------ #
 
+
 def get_recent_expenses(user_id, limit=10, start_date=None, end_date=None):
     """Return the user's newest expenses, at most limit of them.
 
@@ -110,7 +107,7 @@ def get_recent_expenses(user_id, limit=10, start_date=None, end_date=None):
     """
     with closing(get_db()) as conn:
         return conn.execute(
-            "SELECT date, description, category, amount FROM expenses "
+            "SELECT id, date, description, category, amount FROM expenses "
             "WHERE user_id = ? "
             "AND date BETWEEN COALESCE(?, date) AND COALESCE(?, date) "
             "ORDER BY date DESC, id DESC LIMIT ?",
@@ -121,6 +118,7 @@ def get_recent_expenses(user_id, limit=10, start_date=None, end_date=None):
 # ------------------------------------------------------------------ #
 # Profile: summary                                                    #
 # ------------------------------------------------------------------ #
+
 
 def get_expense_summary(user_id, start_date=None, end_date=None):
     """Return the user's total spent and expense_count, both 0 without expenses.
@@ -141,6 +139,7 @@ def get_expense_summary(user_id, start_date=None, end_date=None):
 # Profile: category breakdown                                         #
 # ------------------------------------------------------------------ #
 
+
 def get_category_totals(user_id, start_date=None, end_date=None):
     """Return the name and total amount of each of the user's categories, largest first.
 
@@ -158,8 +157,9 @@ def get_category_totals(user_id, start_date=None, end_date=None):
 
 
 # ------------------------------------------------------------------ #
-# Add expense                                                         #
+# Add and edit expense                                                #
 # ------------------------------------------------------------------ #
+
 
 def create_expense(user_id, amount, category, expense_date, description=None):
     """Insert an expense and return its id.
@@ -175,9 +175,45 @@ def create_expense(user_id, amount, category, expense_date, description=None):
         ).lastrowid
 
 
+def get_expense(expense_id, user_id):
+    """Return the expense's id, amount, category, date and description.
+
+    Return None if the user has no such expense.
+    """
+    try:
+        with closing(get_db()) as conn:
+            return conn.execute(
+                "SELECT id, amount, category, date, description FROM expenses "
+                "WHERE id = ? AND user_id = ?",
+                (expense_id, user_id),
+            ).fetchone()
+    except OverflowError:
+        # The id is too large for SQLite, so no expense can have it.
+        return None
+
+
+def update_expense(
+    expense_id, user_id, amount, category, expense_date, description=None
+):
+    """Update the expense and return True, or False if the user has no such expense.
+
+    Inputs must already be validated, and the date must be YYYY-MM-DD text.
+    """
+    with closing(get_db()) as conn, conn:
+        cursor = conn.execute(
+            "UPDATE expenses SET amount = ?, category = ?, date = ?, description = ? "
+            "WHERE id = ? AND user_id = ?",
+            # SQLite cannot store a Decimal.
+            (float(amount), category, expense_date, description, expense_id, user_id),
+        )
+        # A matching row counts even if none of its values changed.
+        return cursor.rowcount == 1
+
+
 # ------------------------------------------------------------------ #
 # Seed data                                                           #
 # ------------------------------------------------------------------ #
+
 
 def seed_db():
     """Insert a demo user and sample expenses, unless users already exist."""
@@ -195,7 +231,13 @@ def seed_db():
             "INSERT INTO expenses (user_id, amount, category, date, description) "
             "VALUES (?, ?, ?, ?, ?)",
             [
-                (user_id, amount, category, today.replace(day=day).isoformat(), description)
+                (
+                    user_id,
+                    amount,
+                    category,
+                    today.replace(day=day).isoformat(),
+                    description,
+                )
                 for day, amount, category, description in SAMPLE_EXPENSES
             ],
         )

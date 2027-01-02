@@ -13,7 +13,7 @@ Spendly is a lightweight personal expense tracker built with Flask and SQLite.
 spendly/
 ├── app.py              # All routes — single file, no blueprints
 ├── database/
-│   └── db.py           # SQLite helpers: get_db(), init_db(), seed_db(), create_user(), authenticate_user(), get_user_by_id(), get_recent_expenses(), get_expense_summary(), get_category_totals(), create_expense()
+│   └── db.py           # SQLite helpers: get_db(), init_db(), seed_db(), create_user(), authenticate_user(), get_user_by_id(), get_recent_expenses(), get_expense_summary(), get_category_totals(), create_expense(), get_expense(), update_expense()
 ├── templates/
 │   ├── base.html       # Shared layout — all templates must extend this
 │   └── *.html          # One template per page
@@ -101,7 +101,7 @@ pytest -s
 | `GET /logout` | Implemented — clears the session, redirects to `/` |
 | `GET /profile` | Implemented — renders `profile.html` with the signed-in user's details, recent expenses, summary and category breakdown, optionally filtered by `start_date` and `end_date`; redirects to `/login` if signed out |
 | `GET/POST /expenses/add` | Implemented — renders `add_expense.html`, saves the expense, redirects to `/profile`; redirects to `/login` if signed out |
-| `GET /expenses/<id>/edit` | Stub — Step 8 |
+| `GET/POST /expenses/<id>/edit` | Implemented — renders `edit_expense.html` with the saved values, updates the expense, redirects to `/profile`; 404 if the signed-in user has no such expense; redirects to `/login` if signed out |
 | `GET /expenses/<id>/delete` | Stub — Step 9 |
 
 **Do not implement a stub route unless the active task explicitly targets that step.**

@@ -166,9 +166,7 @@ def test_only_post_saves(client, new_user_id, method, request_args):
 def test_profile_user_card_links_to_the_form(client):
     login(client)
     page = get_profile(client)
-    links = [
-        link for link in PageParser(page).links if text_of(link) == "Add expense"
-    ]
+    links = [link for link in PageParser(page).links if text_of(link) == "Add expense"]
 
     assert len(links) == 1
     assert links[0]["attrs"]["href"] == ADD_URL
@@ -221,8 +219,9 @@ def test_form_fields_are_labelled_and_checked_by_the_browser(client, new_user_id
     parser = PageParser(client.get(ADD_URL).text)
     selects = [element for element in parser.elements if element["tag"] == "select"]
     assert len(selects) == 1
-    controls = {name: parser.inputs[name]["attrs"] for name in
-                ("amount", "date", "description")}
+    controls = {
+        name: parser.inputs[name]["attrs"] for name in ("amount", "date", "description")
+    }
     controls["category"] = selects[0]["attrs"]
     labels = {label["attrs"].get("for"): text_of(label) for label in parser.labels}
 
@@ -254,9 +253,7 @@ def test_adding_an_expense_dated_today_shows_it_on_the_profile(
     assert_added(response)
     page = client.get(response.location).text
     assert get_messages(page, "auth-success") == [("status", ADDED_MESSAGE)]
-    assert get_transaction_rows(page) == [
-        ["15 Jan 2027", "Lunch", "Food", "₹250.50"]
-    ]
+    assert get_transaction_rows(page) == [["15 Jan 2027", "Lunch", "Food", "₹250.50"]]
     assert ADDED_MESSAGE not in get_profile(client)
 
 
@@ -519,7 +516,9 @@ def test_create_expense_returns_the_new_id(app):
     first = db.create_expense(user_id, 12.5, "Food", "2026-06-15")
     second = db.create_expense(user_id, 20, "Bills", "2026-06-16", "Water")
 
-    sql = "SELECT user_id, amount, category, date, description FROM expenses WHERE id = ?"
+    sql = (
+        "SELECT user_id, amount, category, date, description FROM expenses WHERE id = ?"
+    )
     assert first != second
     assert fetch_all(sql, (first,)) == [
         {
@@ -533,18 +532,11 @@ def test_create_expense_returns_the_new_id(app):
     assert fetch_all(sql, (second,))[0]["description"] == "Water"
 
 
-@pytest.mark.parametrize(
-    ("path", "text"),
-    [
-        ("/expenses/1/edit", "Edit expense — coming in Step 8"),
-        ("/expenses/1/delete", "Delete expense — coming in Step 9"),
-    ],
-)
-def test_later_steps_are_still_placeholders(client, path, text):
+def test_later_steps_are_still_placeholders(client):
     login(client)
-    response = client.get(path)
+    response = client.get("/expenses/1/delete")
     assert response.status_code == 200
-    assert response.text == text
+    assert response.text == "Delete expense — coming in Step 9"
 
 
 def test_template_follows_the_project_rules():
